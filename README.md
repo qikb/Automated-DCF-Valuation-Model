@@ -6,13 +6,19 @@ This Python discounted cash flow (DCF) model values Microsoft Corporation (`MSFT
 
 The base case implies **$206.28 per share**. Three operating scenarios span **$126.35 to $291.44**. The [valuation summary](outputs/valuation_summary.csv) and [sensitivity table](outputs/sensitivity_wacc_terminal_growth.csv) show how much of this estimate depends on the terminal assumptions.
 
+![Of $1,516.8 billion in enterprise value, 22.6% comes from forecast cash flows and 77.4% from terminal value. Adding net cash and dividing by diluted shares gives $206.28 per share.](charts/valuation-bridge.svg)
+
+[Cash flow forecast](#key-outputs) · [Operating history](#historical-financial-analysis) · [Scenarios](#scenario-analysis) · [Sensitivity heatmap](#sensitivity-analysis)
+
 This is a retrospective case study. Microsoft [filed its FY2024 Form 10-K](https://www.sec.gov/Archives/edgar/data/789019/000095017024087843/0000950170-24-087843-index.htm) on July 30, 2024, after the valuation date. The model uses those reported results with June 30 as the discounting date. It does not simulate information available to investors at the June close.
 
 ---
 
 ## Key Outputs
 
-[Five-year forecast](outputs/forecast_model.csv) in USD billions, discounted to June 30, 2024.
+![Base-case revenue rises from $267.2 billion in FY2025 to $377.2 billion in FY2029. Unlevered cash flow rises from $74.6 billion to $105.3 billion.](charts/cash-flow-forecast.svg)
+
+[Five-year forecast](outputs/forecast_model.csv) in USD billions. Only the last column discounts cash flows to June 30, 2024.
 
 | Fiscal year | Revenue | EBIT | Unlevered FCF | PV of FCF |
 |---|---:|---:|---:|---:|
@@ -23,8 +29,6 @@ This is a retrospective case study. Microsoft [filed its FY2024 Form 10-K](https
 | FY2029 | $377.2 | $165.9 | $105.3 | $68.4 |
 
 Free cash flow grows at the same rate as the 9% discount rate, so each forecast year contributes the same present value.
-
-> **Chart versions:** The CSVs and tables reflect the offline model. The PNGs currently in `outputs/` are from the earlier version. Run `python3 msft_dcf_model.py` to generate the four charts for this valuation.
 
 ---
 
@@ -71,6 +75,8 @@ The model uses the cash flow statement's “Depreciation, amortization, and othe
 
 ## Historical Financial Analysis
 
+![FY2020 to FY2024 revenue increased from $143.0 billion to $245.1 billion. EBIT margin rose from 37.0% to 44.6%.](charts/historical-margins.svg)
+
 From 2020 to 2024, Microsoft revenue increased from $143.0 billion to $245.1 billion, representing a historical revenue CAGR of approximately 14.4%. EBIT margin expanded from 37.0% in 2020 to 44.6% in 2024, reflecting strong operating leverage.
 
 FY2024 operating cash flow was $118.5 billion. Capex rose from 10.8% of revenue in FY2020 to 18.1% in FY2024, reaching $44.5 billion. This left $74.1 billion of operating cash flow less capex. That cross-check includes the effects of actual working capital, taxes and other operating cash flow adjustments. The DCF separately estimates cash flow available to both debt and equity holders.
@@ -81,7 +87,7 @@ Historical effective tax rate equals the tax provision divided by pretax income.
 
 ## Forecast Assumptions
 
-The tables below use the default inputs near the top of [the script](msft_dcf_model.py). Rerunning the model updates the CSVs and charts. The README figures describe the original assumptions.
+The tables and graphics use the default inputs near the top of [the script](msft_dcf_model.py). Rerunning it updates the CSVs and PNG charts locally. The [README graphics](charts/) are fixed snapshots of the base assumptions and scenarios.
 
 | Assumption | Base Case |
 |---|---:|
@@ -131,6 +137,8 @@ The perpetuity starts with FY2030 FCF. WACC must exceed perpetual growth. Micros
 
 ## Scenario Analysis
 
+![Downside $126.35, base $206.28 and upside $291.44 per share compared with the June 28, 2024 close of $446.95.](charts/scenarios.svg)
+
 The [three scenarios](outputs/scenario_analysis.csv) vary growth, profitability, discount rate and terminal growth together. The downside assumes slower sales, narrower margins and a higher cost of capital. The upside assumes faster growth, margin expansion and lower risk. Tax and reinvestment assumptions stay fixed.
 
 | Scenario | Revenue growth | EBIT margin | WACC | Terminal growth | Value/share | vs. June 28 close |
@@ -143,9 +151,14 @@ The [three scenarios](outputs/scenario_analysis.csv) vary growth, profitability,
 
 ## Sensitivity Analysis
 
+![WACC and terminal growth heatmap. The base case is $206.28 at 9% WACC and 3% terminal growth. Estimates range from $159.37 to $299.72.](charts/wacc-growth.svg)
+
 The grid holds the operating forecast fixed and moves each rate in 0.50 percentage point steps around the base case. At 3% terminal growth, increasing WACC from 9% to 10% lowers implied value from $206.28 to $176.56. At 9% WACC, increasing growth from 3% to 4% raises it to $239.56. The highlighted center equals the base valuation. Undefined rate combinations display as `n.a.`.
 
-[Implied price per share](outputs/sensitivity_wacc_terminal_growth.csv) by WACC (rows) and terminal growth (columns).
+[Sensitivity data (CSV)](outputs/sensitivity_wacc_terminal_growth.csv)
+
+<details>
+<summary>Show all 25 share prices as a table</summary>
 
 | WACC | 2.00% | 2.50% | 3.00% | 3.50% | 4.00% |
 |---:|---:|---:|---:|---:|---:|
@@ -155,6 +168,7 @@ The grid holds the operating forecast fixed and moves each rate in 0.50 percenta
 | 9.50% | $170.16 | $179.50 | $190.27 | $202.84 | $217.70 |
 | 10.00% | $159.37 | $167.39 | $176.56 | $187.14 | $199.48 |
 
+</details>
 
 ---
 
@@ -216,7 +230,7 @@ The terminal prints historical metrics and the valuation. Open [outputs](outputs
 
 ## Project Structure
 
-The model generates the files listed under `outputs/` on each run. Use `fcf_forecast.png` and `sensitivity_heatmap.png` for the new charts, not the legacy `forecast_revenue_fcf.png` and `sensitivity_wacc_terminal_growth.png`.
+The SVGs in `charts/` show the published offline case. The PNGs checked into `outputs/` predate this case. Run the script to generate the four current PNGs shown below.
 
 ```text
 Automated-DCF-Valuation-Model/
@@ -226,6 +240,7 @@ Automated-DCF-Valuation-Model/
 ├── requirements.txt
 ├── .gitignore
 │
+├── charts/                         # SVG figures for this README
 ├── data/
 │   └── msft_historical_financials.csv
 │
