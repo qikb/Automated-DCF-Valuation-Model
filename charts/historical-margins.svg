@@ -16,7 +16,7 @@
   <text x="85" y="263.6" fill="#102D45" font-size="20" font-weight="600" text-anchor="middle">$143.0</text>
   <text x="85" y="424" fill="#445D70" font-size="20" font-weight="400" text-anchor="middle">2020</text>
   <circle cx="567" cy="331.9" r="7" fill="#007967" stroke="white" stroke-width="3"/>
-  <text x="567" y="313.9" fill="#006050" font-size="21" font-weight="700" text-anchor="middle">37.0%</text>
+  <text x="567" y="358.9" fill="#006050" font-size="21" font-weight="700" text-anchor="middle">37.0%</text>
   <text x="567" y="424" fill="#445D70" font-size="20" font-weight="400" text-anchor="middle">2020</text>
   <rect x="144" y="255.5" width="52" height="134.5" fill="#215AAD"/>
   <text x="170" y="243.5" fill="#102D45" font-size="20" font-weight="600" text-anchor="middle">$168.1</text>
@@ -34,7 +34,7 @@
   <text x="340" y="208.5" fill="#102D45" font-size="20" font-weight="600" text-anchor="middle">$211.9</text>
   <text x="340" y="424" fill="#445D70" font-size="20" font-weight="400" text-anchor="middle">2023</text>
   <circle cx="822" cy="244.2" r="7" fill="#007967" stroke="white" stroke-width="3"/>
-  <text x="822" y="226.2" fill="#006050" font-size="21" font-weight="700" text-anchor="middle">41.8%</text>
+  <text x="822" y="271.2" fill="#006050" font-size="21" font-weight="700" text-anchor="middle">41.8%</text>
   <text x="822" y="424" fill="#445D70" font-size="20" font-weight="400" text-anchor="middle">2023</text>
   <rect x="399" y="193.9" width="52" height="196.1" fill="#215AAD"/>
   <text x="425" y="181.9" fill="#102D45" font-size="20" font-weight="600" text-anchor="middle">$245.1</text>
