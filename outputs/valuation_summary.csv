@@ -1,21 +1,2 @@
-metric,value
-Data source,offline (forced)
-Risk-free rate (10Y),
-Beta,
-Cost of equity (CAPM),
-Cost of debt (pre-tax),
-Weight of equity,
-Weight of debt,
-WACC,0.09
-Terminal growth,0.03
-PV of explicit FCF ($M),340719.58
-Terminal value ($M),1799888.29
-PV of terminal value ($M),1169803.89
-Enterprise value ($M),1510523.47
-Net debt ($M),-8404.0
-Equity value ($M),1518927.47
-Shares outstanding (M),7434.0
-Implied share price ($),204.32
-Current market price ($),428.0
-Upside / (downside) vs. market,-0.5226
-Verdict,OVERVALUED
+Valuation Date,WACC,Terminal Growth,PV of Forecast Free Cash Flows,Terminal Value at Forecast End,PV of Terminal Value,Enterprise Value,Total Debt,Cash and Short-Term Investments,Net Debt,Equity Value,Diluted Shares,Implied Share Price,Market Price Date,Current Market Price,Implied Upside / Downside,Terminal Value as % of Enterprise Value
+2024-06-30,0.09,0.03,342127.344881,1807324.96105,1174637.21742,1516764.5623,51630,75543,-23913,1540677.5623,7469,206.276283613,2024-06-28,446.95,-0.538480179857,0.774436090226
