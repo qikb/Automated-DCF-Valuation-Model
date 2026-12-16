@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="580" viewBox="0 0 960 580" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+  <title id="title">What changes the implied share price?</title>
+  <desc id="desc">Prices rise with terminal growth and fall as WACC rises. The center is $206.28 at 9% WACC and 3% growth.</desc>
+  <rect x="0" y="0" width="960" height="580" fill="#FFFFFF"/>
+  <text x="34" y="49" fill="#102D45" font-size="32" font-weight="700" text-anchor="start">What changes the implied share price?</text>
+  <text x="34" y="82" fill="#445D70" font-size="20" font-weight="400" text-anchor="start">Microsoft  /  USD per share at June 30, 2024. Operating assumptions stay fixed.</text>
+  <text x="535" y="127" fill="#102D45" font-size="22" font-weight="700" text-anchor="middle">Terminal growth</text>
+  <text x="117" y="168" fill="#102D45" font-size="21" font-weight="700" text-anchor="end">WACC</text>
+  <text x="223" y="168" fill="#102D45" font-size="22" font-weight="700" text-anchor="middle">2.0%</text>
+  <text x="379" y="168" fill="#102D45" font-size="22" font-weight="700" text-anchor="middle">2.5%</text>
+  <text x="535" y="168" fill="#B54D0A" font-size="22" font-weight="700" text-anchor="middle">3.0%</text>
+  <text x="691" y="168" fill="#102D45" font-size="22" font-weight="700" text-anchor="middle">3.5%</text>
+  <text x="847" y="168" fill="#102D45" font-size="22" font-weight="700" text-anchor="middle">4.0%</text>
+  <text x="117" y="225" fill="#102D45" font-size="22" font-weight="700" text-anchor="end">8.0%</text>
+  <rect x="147" y="186" width="152" height="62" fill="#79C0D1"/>
+  <text x="223" y="225" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$213.38</text>
+  <rect x="303" y="186" width="152" height="62" fill="#4CACC1"/>
+  <text x="379" y="225" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$229.08</text>
+  <rect x="459" y="186" width="152" height="62" fill="#288098"/>
+  <text x="535" y="225" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$247.92</text>
+  <rect x="615" y="186" width="152" height="62" fill="#0C536D"/>
+  <text x="691" y="225" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$270.94</text>
+  <rect x="771" y="186" width="152" height="62" fill="#082F49"/>
+  <text x="847" y="225" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$299.72</text>
+  <text x="117" y="291" fill="#102D45" font-size="22" font-weight="700" text-anchor="end">8.5%</text>
+  <rect x="147" y="252" width="152" height="62" fill="#A1D2E2"/>
+  <text x="223" y="291" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$196.75</text>
+  <rect x="303" y="252" width="152" height="62" fill="#79C0D1"/>
+  <text x="379" y="291" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$209.79</text>
+  <rect x="459" y="252" width="152" height="62" fill="#4CACC1"/>
+  <text x="535" y="291" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$225.20</text>
+  <rect x="615" y="252" width="152" height="62" fill="#288098"/>
+  <text x="691" y="291" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$243.69</text>
+  <rect x="771" y="252" width="152" height="62" fill="#0C536D"/>
+  <text x="847" y="291" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$266.30</text>
+  <text x="117" y="357" fill="#B54D0A" font-size="22" font-weight="700" text-anchor="end">9.0%</text>
+  <rect x="147" y="318" width="152" height="62" fill="#C1E1ED"/>
+  <text x="223" y="357" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$182.50</text>
+  <rect x="303" y="318" width="152" height="62" fill="#C1E1ED"/>
+  <text x="379" y="357" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$193.47</text>
+  <rect x="459" y="318" width="152" height="62" fill="#A1D2E2"/>
+  <rect x="461.5" y="320.5" width="147" height="57" fill="none" stroke="#B54D0A" stroke-width="5"/>
+  <text x="535" y="357" fill="#08263B" font-size="24" font-weight="700" text-anchor="middle">$206.28</text>
+  <rect x="615" y="318" width="152" height="62" fill="#79C0D1"/>
+  <text x="691" y="357" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$221.41</text>
+  <rect x="771" y="318" width="152" height="62" fill="#288098"/>
+  <text x="847" y="357" fill="#FFFFFF" font-size="24" font-weight="500" text-anchor="middle">$239.56</text>
+  <text x="117" y="423" fill="#102D45" font-size="22" font-weight="700" text-anchor="end">9.5%</text>
+  <rect x="147" y="384" width="152" height="62" fill="#DBECF4"/>
+  <text x="223" y="423" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$170.16</text>
+  <rect x="303" y="384" width="152" height="62" fill="#DBECF4"/>
+  <text x="379" y="423" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$179.50</text>
+  <rect x="459" y="384" width="152" height="62" fill="#C1E1ED"/>
+  <text x="535" y="423" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$190.27</text>
+  <rect x="615" y="384" width="152" height="62" fill="#A1D2E2"/>
+  <text x="691" y="423" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$202.84</text>
+  <rect x="771" y="384" width="152" height="62" fill="#79C0D1"/>
+  <text x="847" y="423" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$217.70</text>
+  <text x="117" y="489" fill="#102D45" font-size="22" font-weight="700" text-anchor="end">10.0%</text>
+  <rect x="147" y="450" width="152" height="62" fill="#EFF6FA"/>
+  <text x="223" y="489" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$159.37</text>
+  <rect x="303" y="450" width="152" height="62" fill="#DBECF4"/>
+  <text x="379" y="489" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$167.39</text>
+  <rect x="459" y="450" width="152" height="62" fill="#DBECF4"/>
+  <text x="535" y="489" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$176.56</text>
+  <rect x="615" y="450" width="152" height="62" fill="#C1E1ED"/>
+  <text x="691" y="489" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$187.14</text>
+  <rect x="771" y="450" width="152" height="62" fill="#A1D2E2"/>
+  <text x="847" y="489" fill="#08263B" font-size="24" font-weight="500" text-anchor="middle">$199.48</text>
+  <rect x="37" y="539" width="22" height="17" fill="none" stroke="#B54D0A" stroke-width="4"/>
+  <text x="74" y="555" fill="#102D45" font-size="20" font-weight="600" text-anchor="start">Base case</text>
+  <text x="499" y="555" fill="#445D70" font-size="20" font-weight="400" text-anchor="end">$159.37</text>
+  <rect x="514" y="538" width="29.5" height="18" fill="#EFF6FA"/>
+  <rect x="543" y="538" width="29.5" height="18" fill="#DBECF4"/>
+  <rect x="572" y="538" width="29.5" height="18" fill="#C1E1ED"/>
+  <rect x="601" y="538" width="29.5" height="18" fill="#A1D2E2"/>
+  <rect x="630" y="538" width="29.5" height="18" fill="#79C0D1"/>
+  <rect x="659" y="538" width="29.5" height="18" fill="#4CACC1"/>
+  <rect x="688" y="538" width="29.5" height="18" fill="#288098"/>
+  <rect x="717" y="538" width="29.5" height="18" fill="#146981"/>
+  <rect x="746" y="538" width="29.5" height="18" fill="#0C536D"/>
+  <rect x="775" y="538" width="29.5" height="18" fill="#093D59"/>
+  <rect x="804" y="538" width="29.5" height="18" fill="#082F49"/>
+  <text x="849" y="555" fill="#445D70" font-size="20" font-weight="400" text-anchor="start">$299.72</text>
+</svg>
