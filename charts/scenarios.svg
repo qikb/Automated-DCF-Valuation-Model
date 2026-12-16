@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="434" viewBox="0 0 960 434" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+  <title id="title">Three valuation scenarios</title>
+  <desc id="desc">Downside $126.35, base $206.28 and upside $291.44. All are below the June 28 closing price of $446.95.</desc>
+  <rect x="0" y="0" width="960" height="434" fill="#FFFFFF"/>
+  <text x="34" y="49" fill="#102D45" font-size="32" font-weight="700" text-anchor="start">Three valuation scenarios</text>
+  <text x="34" y="82" fill="#445D70" font-size="20" font-weight="400" text-anchor="start">Implied USD per share compared with Microsoft’s last closing price in FY2024.</text>
+  <line x1="185" y1="150" x2="185" y2="370" stroke="#D9E3EB" stroke-width="2"/>
+  <text x="185" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$0</text>
+  <line x1="333" y1="150" x2="333" y2="370" stroke="#D9E3EB" stroke-width="1"/>
+  <text x="333" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$100</text>
+  <line x1="481" y1="150" x2="481" y2="370" stroke="#D9E3EB" stroke-width="1"/>
+  <text x="481" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$200</text>
+  <line x1="629" y1="150" x2="629" y2="370" stroke="#D9E3EB" stroke-width="1"/>
+  <text x="629" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$300</text>
+  <line x1="777" y1="150" x2="777" y2="370" stroke="#D9E3EB" stroke-width="1"/>
+  <text x="777" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$400</text>
+  <line x1="925" y1="150" x2="925" y2="370" stroke="#D9E3EB" stroke-width="1"/>
+  <text x="925" y="403" fill="#445D70" font-size="19" font-weight="400" text-anchor="middle">$500</text>
+  <line x1="846.5" y1="140" x2="846.5" y2="370" stroke="#B54D0A" stroke-width="3" stroke-dasharray="8 6"/>
+  <text x="846.5" y="126" fill="#B54D0A" font-size="21" font-weight="700" text-anchor="end">June 28, 2024 close: $446.95</text>
+  <text x="158" y="186" fill="#102D45" font-size="23" font-weight="600" text-anchor="end">Downside</text>
+  <rect x="185" y="157" width="187" height="44" fill="#637D94"/>
+  <text x="387" y="187" fill="#102D45" font-size="24" font-weight="700" text-anchor="start">$126.35</text>
+  <text x="158" y="266" fill="#102D45" font-size="23" font-weight="600" text-anchor="end">Base</text>
+  <rect x="185" y="237" width="305.3" height="44" fill="#215AAD"/>
+  <text x="505.3" y="267" fill="#102D45" font-size="24" font-weight="700" text-anchor="start">$206.28</text>
+  <text x="158" y="346" fill="#102D45" font-size="23" font-weight="600" text-anchor="end">Upside</text>
+  <rect x="185" y="317" width="431.3" height="44" fill="#007967"/>
+  <text x="631.3" y="347" fill="#102D45" font-size="24" font-weight="700" text-anchor="start">$291.44</text>
+</svg>
