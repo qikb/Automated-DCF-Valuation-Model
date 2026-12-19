@@ -1,481 +1,393 @@
-"""Microsoft DCF at June 30, 2024. Amounts and shares in millions, prices in USD."""
-
+"""Microsoft DCF at June 30, 2026. USD millions except per-share data; rates are decimals."""
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 import os
-import tempfile
-from datetime import date
-from math import isfinite
 from pathlib import Path
+from shutil import copyfile
 
-ROOT_DIR = Path(__file__).resolve().parent
-DATA_PATH = ROOT_DIR / "data" / "msft_historical_financials.csv"
-OUTPUTS_DIR = ROOT_DIR / "outputs"
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "msft_dcf_matplotlib"))
-
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import Rectangle
 import numpy as np
 import pandas as pd
 
-
-# -----------------------------------------------------------------------------
-# Editable base-case assumptions
-# -----------------------------------------------------------------------------
-
-BASE_REVENUE_GROWTH = 0.09
-BASE_EBIT_MARGIN = 0.44
-BASE_TAX_RATE = 0.18
-BASE_DA_PCT_REVENUE = 0.07
-BASE_CAPEX_PCT_REVENUE = 0.15
-BASE_NWC_PCT_REVENUE_GROWTH = 0.02
-WACC = 0.09  # Manual discount rate, applied to year-end cash flows.
-TERMINAL_GROWTH = 0.03
-
-# Last trading close before fiscal year-end (Microsoft 2024 proxy statement).
-VALUATION_DATE = date(2024, 6, 30)
-MARKET_PRICE_DATE = date(2024, 6, 28)
-CURRENT_SHARE_PRICE = 446.95
-FORECAST_YEARS = range(VALUATION_DATE.year + 1, VALUATION_DATE.year + 6)
-
-# The base case always uses the editable inputs above.
-DOWNSIDE = dict(revenue_growth=0.05, ebit_margin=0.40, wacc=0.10, terminal_growth=0.025)
-UPSIDE = dict(revenue_growth=0.12, ebit_margin=0.46, wacc=0.085, terminal_growth=0.035)
+ROOT = Path(__file__).resolve().parent
+SEGMENTS = ("productivity", "cloud", "pc")
+YEARS = range(2027, 2037)
 
 
-def load_historical_financials() -> pd.DataFrame:
-    """Load manually entered Microsoft annual report / 10-K financials."""
+# 1. Inputs. Each row runs from FY27 to FY36. See README for sources and rationale.
+@dataclass(frozen=True)
+class Inputs:
+    """Operating assumptions and June 30 financing inputs for one valuation."""
 
-    columns = [
-        "year", "revenue", "operating_income", "pretax_income", "income_tax_expense",
-        "depreciation_amortization", "capital_expenditures", "operating_cash_flow",
-        "cash_and_short_term_investments", "total_debt", "diluted_shares",
-    ]
-    df = pd.read_csv(DATA_PATH, usecols=columns).apply(pd.to_numeric, errors="raise")
-    df = df.sort_values("year").reset_index(drop=True)
-    invalid = df.columns[~np.isfinite(df).all()]
-    if len(invalid):
-        raise ValueError(f"Missing or nonfinite data in {', '.join(invalid)}.")
-    if df["year"].tolist() != list(range(VALUATION_DATE.year - 4, VALUATION_DATE.year + 1)):
-        raise ValueError("Provide one row per fiscal year for the five years through valuation.")
-    if (df[["revenue", "diluted_shares"]] <= 0).any().any():
-        raise ValueError("Revenue and diluted shares must be positive.")
-    nonnegative = [
-        "capital_expenditures", "depreciation_amortization",
-        "cash_and_short_term_investments", "total_debt",
-    ]
-    if (df[nonnegative] < 0).any().any():
-        raise ValueError("Enter capex, D&A, cash and debt as nonnegative amounts.")
-    return df
-
-
-def calculate_historical_metrics(df: pd.DataFrame) -> pd.DataFrame:
-    """Calculate historical ratios that inform the forecast."""
-
-    historical = df.copy()
-    historical["revenue_growth"] = historical["revenue"].pct_change(fill_method=None)
-    historical["ebit_margin"] = historical["operating_income"] / historical["revenue"]
-    historical["effective_tax_rate"] = (
-        historical["income_tax_expense"] / historical["pretax_income"].replace(0, np.nan)
-    )
-    # Microsoft's historical cash flow line also includes "other" adjustments.
-    historical["da_pct_revenue"] = historical["depreciation_amortization"] / historical["revenue"]
-    historical["capex_pct_revenue"] = historical["capital_expenditures"] / historical["revenue"]
-    historical["operating_cash_flow_margin"] = (
-        historical["operating_cash_flow"] / historical["revenue"]
-    )
-    historical["free_cash_flow_cross_check"] = (
-        historical["operating_cash_flow"] - historical["capital_expenditures"]
-    )
-    return historical
+    productivity_growth: tuple = (.14, .13, .12, .11, .095, .08, .07, .06, .045, .035)
+    cloud_growth: tuple = (.27, .24, .21, .18, .15, .12, .095, .075, .055, .04)
+    pc_growth: tuple = (-.02, .01, .025, .03, .03, .03, .03, .025, .025, .025)
+    productivity_margin: tuple = (.60, .60, .595, .59, .585, .58, .575, .57, .565, .56)
+    cloud_margin: tuple = (.40, .39, .39, .395, .40, .41, .42, .425, .43, .43)
+    pc_margin: tuple = (.26, .25, .25, .25, .25, .25, .25, .25, .25, .25)
+    investment_rate: tuple = (.51, .485, .45, .41, .37, .34, .315, .295, .275, .26)
+    depreciation_rate: float = .14
+    working_capital_rate: float = .02
+    tax_rate: float = .20
+    terminal_growth: float = .03
+    terminal_return: float = .23
+    treasury: float = .0444
+    beta: float = 1.05
+    equity_premium: float = .045
+    credit_spread: float = .0075
+    close: float = 373.02
+    basic_shares: float = 7427
+    cash_and_short_term: float = 76843
+    other_investments: float = 36348
+    current_debt: float = 9227
+    long_term_debt: float = 31067
+    finance_leases: float = 66594
+    opening_ppe: float = 313076
+    # Note 9 lists five annual amounts and $8,822m thereafter; spread the rest evenly.
+    amortization: tuple = (3097, 2141, 1944, 1477, 1128) + (8822 / 5,) * 5
 
 
-def build_forecast(
-    historical_df: pd.DataFrame,
-    revenue_growth: float | None = None,
-    ebit_margin: float | None = None,
-    tax_rate: float | None = None,
-    da_pct_revenue: float | None = None,
-    capex_pct_revenue: float | None = None,
-    nwc_pct_revenue_growth: float | None = None,
-) -> pd.DataFrame:
-    """Build the 2025-2029 unlevered free cash flow forecast."""
-
-    revenue_growth = BASE_REVENUE_GROWTH if revenue_growth is None else revenue_growth
-    ebit_margin = BASE_EBIT_MARGIN if ebit_margin is None else ebit_margin
-    tax_rate = BASE_TAX_RATE if tax_rate is None else tax_rate
-    da_pct_revenue = BASE_DA_PCT_REVENUE if da_pct_revenue is None else da_pct_revenue
-    capex_pct_revenue = BASE_CAPEX_PCT_REVENUE if capex_pct_revenue is None else capex_pct_revenue
-    if nwc_pct_revenue_growth is None:
-        nwc_pct_revenue_growth = BASE_NWC_PCT_REVENUE_GROWTH
-
-    if not -1 < revenue_growth <= 1 or not -1 <= ebit_margin <= 1:
-        raise ValueError("Check growth and EBIT margin. Enter percentages as decimals.")
-    if not all(0 <= rate <= 1 for rate in (tax_rate, da_pct_revenue, capex_pct_revenue)):
-        raise ValueError("Enter tax, D&A and capex rates as decimals between 0 and 1.")
-    if not -1 <= nwc_pct_revenue_growth <= 1:
-        raise ValueError("Enter working capital investment as a decimal between -1 and 1.")
-
-    latest_revenue = float(historical_df.iloc[-1]["revenue"])
-    records = []
-
-    for year in FORECAST_YEARS:
-        revenue = latest_revenue * (1 + revenue_growth)
-        revenue_growth_dollars = revenue - latest_revenue
-        ebit = revenue * ebit_margin
-        cash_taxes = ebit * tax_rate
-        nopat = ebit - cash_taxes
-        depreciation_amortization = revenue * da_pct_revenue
-        capital_expenditures = revenue * capex_pct_revenue
-        change_in_nwc = revenue_growth_dollars * nwc_pct_revenue_growth
-        unlevered_free_cash_flow = (
-            nopat + depreciation_amortization - capital_expenditures - change_in_nwc
-        )
-
-        records.append(
-            {
-                "year": year,
-                "revenue": revenue,
-                "revenue_growth": revenue_growth,
-                "ebit": ebit,
-                "ebit_margin": ebit_margin,
-                "cash_taxes": cash_taxes,
-                "nopat": nopat,
-                "depreciation_amortization": depreciation_amortization,
-                "capital_expenditures": capital_expenditures,
-                "change_in_nwc": change_in_nwc,
-                "unlevered_free_cash_flow": unlevered_free_cash_flow,
-            }
-        )
-
-        latest_revenue = revenue
-
-    return pd.DataFrame(records)
+def history(path=ROOT / "data/msft_historical_financials.csv"):
+    """Read the annual report extract, reconcile both segment totals and return history."""
+    h = pd.read_csv(path, index_col="fiscal_year")
+    if h.index.tolist() != [2024, 2025, 2026] or not np.isfinite(h.to_numpy()).all():
+        raise ValueError("Expected complete FY2024-26 inputs in chronological order.")
+    for field, total in [("sales", "revenue"), ("ebit", "ebit")]:
+        if not (sum(h[f"{s}_{field}"] for s in SEGMENTS) == h[total]).all():
+            raise ValueError(f"Segment {field} does not match the reported total.")
+    if (h[["revenue", "diluted_shares", "cash_capex"]] <= 0).any().any():
+        raise ValueError("Sales, diluted shares and spending must be positive.")
+    h["operating_margin"] = h.ebit / h.revenue
+    h["cash_after_capex"] = h.operating_cash_flow - h.cash_capex
+    if not np.array_equal(h.pp_e_payables_open.values[1:], h.pp_e_payables_close.values[:-1]):
+        raise ValueError("PP&E payable balances do not roll forward.")
+    h["investment"] = (h.cash_capex + h.finance_lease_additions
+                       + h.pp_e_payables_close - h.pp_e_payables_open)
+    h["investment_rate"] = h.investment / h.revenue
+    return h
 
 
-def discount_forecast(forecast: pd.DataFrame, wacc: float) -> pd.DataFrame:
-    """Discount each fiscal year-end cash flow to the valuation date."""
-
-    if forecast["year"].tolist() != list(FORECAST_YEARS):
-        raise ValueError("Expected one cash flow per forecast year in chronological order.")
-    if not np.isfinite(forecast["unlevered_free_cash_flow"]).all():
-        raise ValueError("All forecast cash flows must be finite.")
-    periods = forecast["year"] - VALUATION_DATE.year
-    factors = 1 / (1 + wacc) ** periods
-    return forecast.assign(
-        discount_factor=factors, pv_fcf=forecast["unlevered_free_cash_flow"] * factors
-    )
-
-
-def value_business(
-    forecast_df: pd.DataFrame,
-    historical_df: pd.DataFrame,
-    wacc: float | None = None,
-    terminal_growth: float | None = None,
-) -> dict[str, float | str]:
-    """Calculate DCF valuation using the perpetuity-growth method."""
-
-    wacc = WACC if wacc is None else wacc
-    terminal_growth = TERMINAL_GROWTH if terminal_growth is None else terminal_growth
-    if not 0 < wacc < 1 or not -1 < terminal_growth < wacc:
-        raise ValueError("Use decimal rates with positive WACC above terminal growth.")
-    if not isfinite(CURRENT_SHARE_PRICE) or CURRENT_SHARE_PRICE <= 0:
-        raise ValueError("The reference share price must be positive and finite.")
-    if MARKET_PRICE_DATE > VALUATION_DATE:
-        raise ValueError("The reference price cannot be later than the valuation date.")
-
-    forecast = discount_forecast(forecast_df, wacc)
-    final_year_fcf = float(forecast.iloc[-1]["unlevered_free_cash_flow"])
-    if final_year_fcf <= 0:
-        raise ValueError("A growing perpetuity requires sustainable positive terminal FCF.")
-    terminal_value = final_year_fcf * (1 + terminal_growth) / (wacc - terminal_growth)
-    pv_terminal_value = terminal_value * float(forecast.iloc[-1]["discount_factor"])
-    pv_forecast_fcf = float(forecast["pv_fcf"].sum(skipna=False))
-    enterprise_value = pv_forecast_fcf + pv_terminal_value
-    if not isfinite(enterprise_value) or enterprise_value <= 0:
-        raise ValueError("Check cash flows and rates. Enterprise value must be positive and finite.")
-
-    latest_balance_sheet = historical_df.iloc[-1]
-    if latest_balance_sheet["year"] != VALUATION_DATE.year:
-        raise ValueError("The closing balance sheet must match the valuation date.")
-    net_debt = (
-        float(latest_balance_sheet["total_debt"])
-        - float(latest_balance_sheet["cash_and_short_term_investments"])
-    )
-    equity_value = enterprise_value - net_debt
-    diluted_shares = float(latest_balance_sheet["diluted_shares"])
-    if not isfinite(net_debt) or not isfinite(diluted_shares) or diluted_shares <= 0:
-        raise ValueError("Check net debt and diluted shares before computing value per share.")
-    implied_share_price = equity_value / diluted_shares
-    implied_upside_downside = implied_share_price / CURRENT_SHARE_PRICE - 1
-    terminal_value_pct_enterprise_value = pv_terminal_value / enterprise_value
-
-    return {
-        "Valuation Date": VALUATION_DATE.isoformat(),
-        "WACC": wacc,
-        "Terminal Growth": terminal_growth,
-        "PV of Forecast Free Cash Flows": pv_forecast_fcf,
-        "Terminal Value at Forecast End": terminal_value,
-        "PV of Terminal Value": pv_terminal_value,
-        "Enterprise Value": enterprise_value,
-        "Total Debt": float(latest_balance_sheet["total_debt"]),
-        "Cash and Short-Term Investments": float(latest_balance_sheet["cash_and_short_term_investments"]),
-        "Net Debt": net_debt,
-        "Equity Value": equity_value,
-        "Diluted Shares": diluted_shares,
-        "Implied Share Price": implied_share_price,
-        "Market Price Date": MARKET_PRICE_DATE.isoformat(),
-        "Current Market Price": CURRENT_SHARE_PRICE,
-        "Implied Upside / Downside": implied_upside_downside,
-        "Terminal Value as % of Enterprise Value": terminal_value_pct_enterprise_value,
-    }
+def funding(a):
+    """Use an Inputs case to return financing weights, rates and balance sheet adjustments."""
+    debt = a.current_debt + a.long_term_debt + a.finance_leases
+    equity = a.close * a.basic_shares
+    if not (equity > 0 and debt >= 0 and 0 <= a.tax_rate < 1):
+        raise ValueError("Check market capitalization, debt and tax rate.")
+    weight = debt / (debt + equity)
+    ke = a.treasury + a.beta * a.equity_premium
+    kd = (a.treasury + a.credit_spread) * (1 - a.tax_rate)
+    return dict(market_cap=equity, debt_including_leases=debt, debt_weight=weight,
+                cost_of_equity=ke, after_tax_debt_cost=kd, wacc=(1-weight)*ke + weight*kd,
+                cash_and_short_term=a.cash_and_short_term, other_investments=a.other_investments,
+                net_adjustment=a.cash_and_short_term + a.other_investments - debt)
 
 
-def build_scenario_analysis(historical_df: pd.DataFrame) -> pd.DataFrame:
-    """Build downside, base, and upside valuation cases."""
-
-    base = dict(
-        revenue_growth=BASE_REVENUE_GROWTH, ebit_margin=BASE_EBIT_MARGIN,
-        wacc=WACC, terminal_growth=TERMINAL_GROWTH,
-    )
-    cases = {"Downside": DOWNSIDE, "Base": base, "Upside": UPSIDE}
-    rows = []
-    for scenario_name, assumptions in cases.items():
-        scenario_forecast = build_forecast(
-            historical_df,
-            revenue_growth=assumptions["revenue_growth"],
-            ebit_margin=assumptions["ebit_margin"],
-        )
-        valuation = value_business(
-            scenario_forecast,
-            historical_df,
-            wacc=assumptions["wacc"],
-            terminal_growth=assumptions["terminal_growth"],
-        )
-        rows.append(
-            {
-                "Scenario": scenario_name,
-                "Revenue Growth": assumptions["revenue_growth"],
-                "EBIT Margin": assumptions["ebit_margin"],
-                "WACC": assumptions["wacc"],
-                "Terminal Growth": assumptions["terminal_growth"],
-                "Implied Share Price": valuation["Implied Share Price"],
-                "Upside / Downside": valuation["Implied Upside / Downside"],
-            }
-        )
-
-    return pd.DataFrame(rows)
-
-
-def build_sensitivity_table(base_forecast: pd.DataFrame, historical_df: pd.DataFrame) -> pd.DataFrame:
-    """Build WACC vs. terminal growth implied share price sensitivity."""
-
-    # Shift both axes with the base case in 50 basis point steps.
-    offsets = [-0.01, -0.005, 0.0, 0.005, 0.01]
-    wacc_values = [round(WACC + step, 12) for step in offsets]
-    terminal_growth_values = [round(TERMINAL_GROWTH + step, 12) for step in offsets]
-    rows = []
-
-    for wacc in wacc_values:
-        row = {"WACC": f"{wacc:.2%}"}
-        for terminal_growth in terminal_growth_values:
-            label = f"{terminal_growth:.2%}"
-            # An undefined perpetuity should not prevent valid cells from being shown.
-            if not 0 < wacc < 1 or not -1 < terminal_growth < wacc:
-                row[label] = np.nan
-                continue
-            valuation = value_business(
-                base_forecast,
-                historical_df,
-                wacc=wacc,
-                terminal_growth=terminal_growth,
-            )
-            row[label] = valuation["Implied Share Price"]
-        rows.append(row)
-
-    return pd.DataFrame(rows)
+# 2. Forecast. Growth drives sales; investment and depreciation roll forward net assets.
+def forecast(last, a):
+    """Project ten fiscal years from the last reported row and assumptions; return annual cash flows."""
+    paths = [getattr(a, f"{s}_{k}") for s in SEGMENTS for k in ("growth", "margin")]
+    paths.extend([a.investment_rate, a.amortization])
+    if any(len(p) != len(YEARS) or not np.isfinite(p).all() for p in paths):
+        raise ValueError("Each forecast assumption needs ten finite numbers.")
+    if not (0 < a.depreciation_rate < 1 and min(a.investment_rate) >= 0 and a.opening_ppe > 0):
+        raise ValueError("Check depreciation, investment and net PP&E.")
+    prior, ppe, rows = last, a.opening_ppe, []
+    for i, year in enumerate(YEARS):
+        r = {"fiscal_year": year}
+        for s in SEGMENTS:
+            growth = getattr(a, f"{s}_growth")[i]
+            margin = getattr(a, f"{s}_margin")[i]
+            if growth <= -1 or not -1 <= margin <= 1:
+                raise ValueError(f"Invalid {s} growth or margin in FY{year}.")
+            sales = prior[f"{s}_sales"] * (1 + growth)
+            r.update({f"{s}_growth": growth, f"{s}_sales": sales,
+                      f"{s}_margin": margin, f"{s}_ebit": sales * margin})
+        revenue = sum(r[f"{s}_sales"] for s in SEGMENTS)
+        ebit = sum(r[f"{s}_ebit"] for s in SEGMENTS)
+        nopat = ebit * (1 - a.tax_rate)
+        capex = revenue * a.investment_rate[i]
+        # Half-year convention for new assets, not for discounting.
+        depreciation = (ppe + capex / 2) * a.depreciation_rate
+        amort = a.amortization[i]
+        wc = (revenue - prior["revenue"]) * a.working_capital_rate
+        net_spend = capex - depreciation - amort + wc
+        r.update(revenue=revenue, revenue_growth=revenue / prior["revenue"] - 1,
+                 ebit=ebit, operating_margin=ebit / revenue, tax=ebit*a.tax_rate,
+                 nopat=nopat, opening_ppe=ppe, investment_rate=a.investment_rate[i],
+                 capex_including_leases=capex, depreciation=depreciation,
+                 closing_ppe=ppe + capex - depreciation, amortization=amort,
+                 change_in_working_capital=wc, net_reinvestment=net_spend, fcff=nopat-net_spend)
+        rows.append(r)
+        prior, ppe = r, r["closing_ppe"]
+    return pd.DataFrame(rows).set_index("fiscal_year")
 
 
-def save_historical_revenue_margin_chart(historical_metrics: pd.DataFrame) -> None:
-    """Create historical revenue and EBIT margin chart."""
-
-    fig, revenue_axis = plt.subplots(figsize=(9, 5))
-    margin_axis = revenue_axis.twinx()
-
-    years = historical_metrics["year"].astype(int).astype(str) + "A"
-    bars = revenue_axis.bar(
-        years, historical_metrics["revenue"] / 1000,
-        width=0.6, color="#3572a8", label="Revenue (left)",
-    )
-    margins = historical_metrics["ebit_margin"]
-    line, = margin_axis.plot(
-        years, margins, color="#ac460c", marker="o", linewidth=2,
-        label="EBIT margin (right)",
-    )
-    revenue_axis.bar_label(bars, fmt="$%.1f", padding=-20, color="white", fontweight="bold")
-    revenue_axis.set_ylim(0, bars.datavalues.max() * 1.55)
-    margin_axis.set_ylim(margins.min() - 0.24, margins.max() + 0.09)
-    for i, margin in enumerate(margins):
-        margin_axis.annotate(f"{margin:.1%}", (i, margin), xytext=(0, 9),
-                             textcoords="offset points", ha="center", color=line.get_color())
-    revenue_axis.set_title("Microsoft historical revenue and EBIT margin", pad=14)
-    revenue_axis.set_ylabel("Revenue (USD billions)")
-    margin_axis.set_ylabel("EBIT margin")
-    margin_axis.yaxis.set_major_formatter("{x:.0%}")
-    revenue_axis.set_axisbelow(True)
-    revenue_axis.grid(axis="y", alpha=0.2)
-    revenue_axis.legend(handles=[bars, line], loc="upper left", ncol=2, frameon=False)
-    fig.tight_layout()
-    fig.savefig(OUTPUTS_DIR / "historical_revenue_margin.png", dpi=150)
-    plt.close(fig)
-
-
-def save_fcf_forecast_chart(forecast_df: pd.DataFrame) -> None:
-    """Create forecast revenue and unlevered FCF chart."""
-
-    fig, axis = plt.subplots(figsize=(9, 5))
-    years = forecast_df["year"].astype(str) + "E"
-    revenue = forecast_df["revenue"] / 1000
-    axis.plot(years, revenue, color="#3572a8", marker="o", linewidth=2, label="Revenue")
-    for i, amount in enumerate(revenue):
-        axis.annotate(f"${amount:.1f}", (i, amount), xytext=(0, 10),
-                      textcoords="offset points", ha="center", color="#205280")
-    bars = axis.bar(
-        years, forecast_df["unlevered_free_cash_flow"] / 1000,
-        width=0.55, color="#157768", label="Unlevered FCF",
-    )
-    axis.bar_label(bars, fmt="$%.1f", padding=5, color="#12564b", fontweight="bold")
-    axis.set_title(f"Microsoft revenue and unlevered FCF forecast (FY{VALUATION_DATE.year} base)", pad=14)
-    axis.set_ylabel("USD billions")
-    axis.margins(y=0.2)
-    axis.set_axisbelow(True)
-    axis.grid(axis="y", alpha=0.2)
-    axis.legend(loc="upper left", ncol=2, frameon=False)
-    fig.tight_layout()
-    fig.savefig(OUTPUTS_DIR / "fcf_forecast.png", dpi=150)
-    plt.close(fig)
+# 3. Valuation. Discount year-end cash flows, then move from operations to common equity.
+def value(f, last, a, *, rate=None, growth=None):
+    """Value forecast f at optional rate and growth overrides; return a full valuation bridge."""
+    capital = funding(a)
+    w = capital["wacc"] if rate is None else rate
+    g = a.terminal_growth if growth is None else growth
+    if not (0 <= g < w and g < a.terminal_return and np.isfinite([w, a.terminal_return]).all()):
+        raise ValueError("Growth must be nonnegative and below WACC and the return on new capital.")
+    if last.diluted_shares <= 0 or f.nopat.iloc[-1] <= 0:
+        raise ValueError("Positive shares and sustainable operating profit are required.")
+    discount = (1 + w) ** -np.arange(1., len(f) + 1)
+    explicit = f.fcff @ discount
+    reinvestment = g / a.terminal_return
+    next_profit = f.nopat.iloc[-1] * (1 + g)
+    next_cash = next_profit * (1 - reinvestment)
+    terminal = next_cash / (w - g)
+    pv_terminal = terminal * discount[-1]
+    ev = explicit + pv_terminal
+    if not np.isfinite(ev) or ev <= 0:
+        raise ValueError("Check cash flows and rates: enterprise value must be positive.")
+    equity = ev + capital["net_adjustment"]
+    price = equity / last.diluted_shares
+    capital.update(wacc=w, terminal_growth=g, terminal_return=a.terminal_return,
+                   terminal_reinvestment_rate=reinvestment, next_nopat=next_profit,
+                   next_fcff=next_cash, terminal_value=terminal,
+                   terminal_ev_to_ebit=terminal / f.ebit.iloc[-1],
+                   pv_forecast=explicit, pv_terminal=pv_terminal, enterprise_value=ev,
+                   terminal_share=pv_terminal / ev, equity_value=equity,
+                   diluted_shares=last.diluted_shares, per_share=price, reference_close=a.close,
+                   difference_vs_close=price/a.close - 1)
+    return capital
 
 
-def save_scenario_chart(scenario_df: pd.DataFrame) -> None:
-    """Create implied share price by scenario chart."""
+# 4. Alternatives. Change operating inputs rather than making every lever move at once.
+def operating_case(a, cloud_shift=0., margin_shift=0., spending_shift=0.):
+    """Return a case with percentage-point shifts that fade out after FY31."""
+    def shift(path, delta):
+        """Apply a delta to a yearly path and return the adjusted tuple."""
+        return tuple(x + delta * min(1, (9-i)/5) for i, x in enumerate(path))
 
-    fig, axis = plt.subplots(figsize=(9, 5))
-    bars = axis.bar(
-        scenario_df["Scenario"],
-        scenario_df["Implied Share Price"],
-        width=0.55, color=["#a95a43", "#3572a8", "#157768"],
-    )
-    axis.bar_label(bars, fmt="$%.2f", padding=5, fontweight="bold")
-    axis.axhline(
-        CURRENT_SHARE_PRICE,
-        color="#555555",
-        linestyle="--",
-        linewidth=1.5,
-        label=f"MSFT close on {MARKET_PRICE_DATE} (${CURRENT_SHARE_PRICE:,.2f})",
-    )
-    axis.set_title(f"Microsoft implied share price by scenario (FY{VALUATION_DATE.year} base)", pad=14)
-    axis.set_ylabel("USD per share")
-    axis.yaxis.set_major_formatter("${x:,.0f}")
-    axis.margins(y=0.15)
-    axis.set_axisbelow(True)
-    axis.grid(axis="y", alpha=0.2)
-    axis.legend(loc="upper right", frameon=False)
-    fig.tight_layout()
-    fig.savefig(OUTPUTS_DIR / "scenario_valuation.png", dpi=150)
-    plt.close(fig)
+    return replace(a, cloud_growth=shift(a.cloud_growth, cloud_shift),
+                   cloud_margin=shift(a.cloud_margin, margin_shift),
+                   investment_rate=shift(a.investment_rate, spending_shift))
 
 
-def save_sensitivity_heatmap(sensitivity_df: pd.DataFrame) -> None:
-    """Create WACC vs. terminal growth heatmap."""
+def implied_cloud_shift(last, a):
+    """Solve for a cloud growth change matching the close; return None if not bracketed."""
+    def gap(shift):
+        """Return the price gap for a parallel change to cloud growth."""
+        case = operating_case(a, cloud_shift=shift)
+        return value(forecast(last, case), last, case)["per_share"] - a.close
 
-    values = sensitivity_df.set_index("WACC")
-    matrix = values.to_numpy(dtype=float)
-
-    fig, axis = plt.subplots(figsize=(9, 6))
-    image = axis.imshow(matrix, cmap="Blues", aspect="auto")
-    axis.set_title(f"Microsoft implied share price sensitivity (FY{VALUATION_DATE.year} base)", pad=14)
-    axis.set_xlabel("Terminal growth")
-    axis.set_ylabel("WACC")
-    axis.set_xticks(np.arange(values.shape[1]))
-    axis.set_xticklabels(values.columns)
-    axis.set_yticks(np.arange(values.shape[0]))
-    axis.set_yticklabels(values.index)
-
-    for (row, col), price in np.ndenumerate(matrix):
-        valid = np.isfinite(price)
-        axis.text(
-            col, row, f"${price:.2f}" if valid else "n.a.",
-            ha="center", va="center", fontsize=11,
-            color="white" if valid and image.norm(price) > 0.6 else "#112434",
-            fontweight="bold" if row == col == 2 else "normal",
-        )
-    axis.add_patch(Rectangle((1.5, 1.5), 1, 1, fill=False, ec="#ac460c", lw=2.5))
-
-    colorbar = fig.colorbar(image, ax=axis)
-    colorbar.set_label("USD per share")
-    fig.tight_layout()
-    fig.savefig(OUTPUTS_DIR / "sensitivity_heatmap.png", dpi=150)
-    plt.close(fig)
+    low, high = -.15, .20
+    if not gap(low) <= 0 <= gap(high):
+        return None
+    for _ in range(40):
+        mid = (low + high) / 2
+        if gap(mid) > 0:
+            high = mid
+        else:
+            low = mid
+    return (low + high) / 2
 
 
-def main() -> None:
-    """Run the complete simplified Microsoft DCF model."""
+def analyze(h, a):
+    """Build the forecast, summary, scenarios and two-way sensitivity table for inputs h and a."""
+    last = h.iloc[-1]
+    f = forecast(last, a)
+    result = value(f, last, a)
+    result["implied_cloud_growth_shift"] = implied_cloud_shift(last, a)
+    w = result["wacc"]
+    f["discount_factor"] = (1 + w) ** -np.arange(1., len(f)+1)
+    f["pv_fcff"] = f.fcff * f.discount_factor
+    cases = []
+    for name, delta in [("Bear", (-.04, -.03, .03)), ("Base", (0., 0., 0.)),
+                        ("Bull", (.04, .03, -.03))]:
+        case = operating_case(a, *delta)
+        cf = forecast(last, case)
+        v = value(cf, last, case)
+        cases.append(dict(case=name, cloud_growth_shift=delta[0], cloud_margin_shift=delta[1],
+                          investment_rate_shift=delta[2], fy2031_sales=cf.loc[2031, "revenue"],
+                          fy2036_sales=cf.revenue.iloc[-1], fy2036_fcff=cf.fcff.iloc[-1],
+                          wacc=w, terminal_growth=a.terminal_growth, per_share=v["per_share"],
+                          difference_vs_close=v["difference_vs_close"]))
+    rates = w + np.arange(-2, 3) * .005
+    growths = a.terminal_growth + np.arange(-2, 3) * .005
+    grid = pd.DataFrame([[value(f, last, a, rate=r, growth=g)["per_share"]
+                          for g in growths] for r in rates], index=rates, columns=growths)
+    grid.index.name = "wacc"
+    return f, result, pd.DataFrame(cases).set_index("case"), grid
 
-    OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    historical_df = load_historical_financials()
-    historical_metrics = calculate_historical_metrics(historical_df)
-    forecast_df = build_forecast(historical_df)
-    valuation_summary = pd.DataFrame([value_business(forecast_df, historical_df)])
-    scenario_analysis = build_scenario_analysis(historical_df)
-    sensitivity_table = build_sensitivity_table(forecast_df, historical_df)
+# 5. Exhibits. All labels and values come from the same run as the CSVs.
+def charts(root, h, f, v, cases, grid):
+    """Write five matching PNG/SVG exhibits and refresh the legacy output image paths."""
+    import matplotlib as mpl
+    mpl.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib import font_manager
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Ellipse
 
-    valuation = valuation_summary.iloc[0]
-    base_price = scenario_analysis.set_index("Scenario").at["Base", "Implied Share Price"]
-    center_price = sensitivity_table.set_index("WACC").at[f"{WACC:.2%}", f"{TERMINAL_GROWTH:.2%}"]
-    if not np.allclose(
-        [base_price, center_price], valuation["Implied Share Price"], rtol=0, atol=0.000001
-    ):
-        raise ValueError("The summary, base scenario and center sensitivity price disagree.")
+    navy, teal, blue, pale, gray = "#0a3142", "#105475", "#4b7592", "#a2bdcf", "#556570"
+    regular = bold = "EB Garamond" if any(
+        face.name == "EB Garamond" for face in font_manager.fontManager.ttflist
+    ) else "STIXGeneral"
+    if os.getenv("DCF_FONT_DIR"):
+        def family(weight):
+            """Load a local Garamond cut by weight and return its family name."""
+            path = Path(os.environ["DCF_FONT_DIR"]) / f"Book{weight}.ttf"
+            font_manager.fontManager.addfont(path)
+            return font_manager.FontProperties(fname=path).get_name()
+        regular, bold = family(450), family(700)
+    mpl.rcParams.update({"font.family": regular, "font.size": 14, "text.parse_math": False,
+                         "text.color": navy, "xtick.color": navy, "ytick.color": navy,
+                         "axes.edgecolor": navy, "svg.hashsalt": "msft-dcf",
+                         "axes.spines.top": False, "axes.spines.right": False,
+                         "axes.spines.left": False, "axes.axisbelow": True})
+    path = root / "charts"
+    path.mkdir(exist_ok=True)
 
-    tables = {
-        "forecast_model.csv": discount_forecast(forecast_df, WACC),
-        "valuation_summary.csv": valuation_summary,
-        "scenario_analysis.csv": scenario_analysis,
-        "sensitivity_wacc_terminal_growth.csv": sensitivity_table,
-    }
-    for filename, table in tables.items():
-        table.to_csv(OUTPUTS_DIR / filename, index=False, float_format="%.12g", na_rep="n.a.")
+    def plate(title, subtitle, number, note):
+        """Lay out a numbered exhibit with its headline, takeaway and footnote; return axes."""
+        fig = plt.figure(figsize=(12, 6.4), facecolor="white")
+        fig.text(.047, .913, title, size=25, family=bold, weight="bold", color=teal)
+        fig.text(.048, .814, subtitle, size=15.5, color=teal)
+        for y, width, color in [(.88, 1.65, teal), (.103, .8, pale)]:
+            fig.add_artist(Line2D([.045, .955], [y, y], lw=width, color=color))
+        fig.text(.047, .046, note, size=11.7, color=gray)
+        fig.text(.954, .046, f"Microsoft   /   June 2026     /     {number:02d}",
+                 size=12, ha="right", color=teal, family=bold)
+        ax = fig.add_axes([.103, .206, .837, .477])
+        ax.tick_params(length=0, pad=7)
+        ax.grid(axis="y", color="#d6dee2", lw=.65)
+        return ax
 
-    save_historical_revenue_margin_chart(historical_metrics)
-    save_fcf_forecast_chart(forecast_df)
-    save_scenario_chart(scenario_analysis)
-    save_sensitivity_heatmap(sensitivity_table)
+    def save(ax, png, svg, legacy=None):
+        """Export one set of axes under the current and original chart filenames."""
+        fig = ax.figure
+        fig.savefig(path / (png + ".png"), dpi=180)
+        vector = path / (svg + ".svg")
+        fig.savefig(vector, metadata={"Date": None})
+        # Matplotlib leaves trailing spaces in SVG path data.
+        lines = vector.read_text(encoding="utf-8").splitlines()
+        vector.write_text("".join(line.rstrip() + "\n" for line in lines), encoding="utf-8")
+        if legacy:
+            copyfile(path / (png + ".png"), root / "outputs" / (legacy + ".png"))
+        plt.close(fig)
 
-    print(f"Microsoft DCF at {VALUATION_DATE} (historical case study)")
-    ratios = {
-        "revenue_growth": "Growth", "ebit_margin": "EBIT margin",
-        "effective_tax_rate": "Tax rate", "da_pct_revenue": "D&A and other / sales",
-        "capex_pct_revenue": "Capex / sales", "operating_cash_flow_margin": "OCF margin",
-    }
-    history = historical_metrics.set_index("year")
-    display = history[list(ratios)].rename(columns=ratios)
-    display["OCF - capex ($M)"] = history["free_cash_flow_cross_check"].map("{:,.0f}".format)
-    formatters = {name: "{:.1%}".format for name in ratios.values()}
-    print(display.to_string(na_rep="n.a.", formatters=formatters))
-    print(f"\nWACC {WACC:.2%} | Terminal growth {TERMINAL_GROWTH:.2%}")
-    print(f"Base-case implied share price: ${valuation['Implied Share Price']:,.2f}")
-    print(f"MSFT closing price on {MARKET_PRICE_DATE}: ${CURRENT_SHARE_PRICE:,.2f}")
-    print(f"Implied upside / downside: {valuation['Implied Upside / Downside']:.1%}")
-    print(f"PV of terminal value / EV: {valuation['Terminal Value as % of Enterprise Value']:.1%}")
-    print(f"Outputs saved to: {OUTPUTS_DIR}")
+    def legend(ax):
+        """Place the data series key above the supplied chart."""
+        ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.01), ncol=3, frameon=False,
+                  fontsize=13, handlelength=1.6)
+
+    ax = plate("What is one Microsoft share worth?",
+               f"My estimate is ${v['per_share']:.2f}. The June 30 closing price was ${v['reference_close']:.2f}.",
+               1, "Source: Microsoft FY2026 annual report, historical close and model estimates.")
+    ax.set_axis_off()
+    ax.set_position([.058, .16, .884, .565])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.text(.5, .9, f"Value of operations today: ${v['enterprise_value']/1000:,.1f} billion",
+            size=17, ha="center", family=bold)
+    offset = 0
+    for key, label, color in [("pv_forecast", "FY2027 to FY2036", blue),
+                              ("pv_terminal", "FY2037 onward", navy)]:
+        share = v[key] / v["enterprise_value"]
+        ax.barh(.59, share, left=offset, height=.39, color=color, edgecolor="white")
+        ax.text(offset + share/2, .59, f"{label}\n${v[key]/1000:,.1f} billion  ({share:.1%})",
+                color="white", size=16, ha="center", va="center", linespacing=1.5)
+        offset += share
+    ax.text(.5, .223, f"Add net assets of ${v['net_adjustment']/1000:,.1f} billion"
+            f"   =   ${v['equity_value']/1000:,.1f} billion for shareholders",
+            ha="center", size=15)
+    ax.text(.5, .061, f"Divide by {v['diluted_shares']/1000:.3f} billion diluted shares"
+            f"   =   ${v['per_share']:.2f} per share", ha="center", size=17, family=bold)
+    save(ax, "value-breakdown", "valuation-bridge")
+
+    ax = plate("Where the cash went",
+               "Operating cash flow less cash purchases of property and equipment. Figures in $ billions.",
+               2, "Source: Microsoft cash flow statements. Excludes noncash finance lease additions.")
+    for i, (key, name, color) in enumerate([("operating_cash_flow", "Operating cash flow", navy),
+                                           ("cash_capex", "Cash spent on assets", blue),
+                                           ("cash_after_capex", "Cash left over", pale)]):
+        amounts = h[key] / 1000
+        bars = ax.bar(np.arange(len(h)) + (i-1)*.24, amounts, .221, color=color, label=name)
+        ax.bar_label(bars, fmt="%.1f", padding=4, size=13.5)
+    ax.set_xticks(range(len(h)), [f"FY{y}" for y in h.index])
+    ax.set_ylim(0, h.operating_cash_flow.max()/1000 * 1.2)
+    legend(ax)
+    save(ax, "sales-and-profit", "historical-margins", "historical_revenue_margin")
+
+    ax = plate("How much profit turns into cash?",
+               "The gap between profit and cash is what I expect Microsoft to reinvest each year ($ billions).",
+               3, "Source: Base case. Investment includes new finance leases and changes in working capital.")
+    profit, cash = f.nopat / 1000, f.fcff / 1000
+    ax.bar(f.index - .19, profit, .36, color=pale, label="After-tax operating profit")
+    bars = ax.bar(f.index + .19, cash, .36, color=navy, label="Free cash flow to the firm")
+    ax.bar_label(bars, fmt="%.1f", padding=4, size=12)
+    ax.set_xticks(f.index)
+    ax.set_ylim(min(0, cash.min()*1.2), max(cash.max(), profit.max()) * 1.14)
+    legend(ax)
+    save(ax, "cash-forecast", "cash-flow-forecast", "forecast_revenue_fcf")
+
+    ax = plate("What if cloud demand changes?",
+               "The scenarios vary cloud growth, cloud profit margins and spending. Both valuation rates stay fixed.",
+               4, "Source: Operating scenarios. The dashed line marks the June 30, 2026 closing price.")
+    bars = ax.bar(cases.index, cases.per_share, .49, color=[pale, navy, blue])
+    for bar in bars:
+        ax.text(bar.get_x()+bar.get_width()/2, bar.get_height()*.65,
+                f"${bar.get_height():.2f}", color=navy if bar.get_x() < 0 else "white",
+                ha="center", va="center", family=bold, size=17)
+    ax.axhline(v["reference_close"], color="#a83737", ls=(0, (4, 3)), lw=1.25)
+    ax.set_xlim(-.61, 2.94)
+    ax.set_ylim(0, max(cases.per_share.max(), v["reference_close"])*1.19)
+    ax.text(2.9, v["reference_close"], f"Close  ${v['reference_close']:.2f}", ha="right",
+            va="center", color="#a83737", size=13, backgroundcolor="white")
+    ax.yaxis.set_major_formatter("${x:,.0f}")
+    save(ax, "scenario-values", "scenarios", "scenario_valuation")
+
+    ax = plate("How sensitive is the estimate?",
+               "Value per share at different discount rates and long-term growth rates. The circle marks my base case.",
+               5, "Source: Model estimates. Each growth rate includes the reinvestment needed to support it.")
+    ax.set_position([.05, .159, .9, .59])
+    ax.set_axis_off()
+    ax.set_xlim(-1.25, 5)
+    ax.set_ylim(5, -2)
+    ax.axhspan(-2, -1, xmin=.2, color="#f2efdf", lw=0)
+    ax.axhspan(2, 3, color="#d7ecf3", lw=0)
+    ax.hlines([-2, -1], 0, 5, color=pale, lw=.8)
+    ax.hlines(range(6), -1.25, 5, color=pale, lw=.7)
+    ax.text(2.5, -1.5, "Long-term growth rate", ha="center", va="center", family=bold)
+    ax.text(-.62, -.5, "Discount rate", ha="center", va="center", family=bold)
+    for j, g in enumerate(grid):
+        ax.text(j+.5, -.5, f"{g:.1%}", ha="center", va="center", family=bold)
+    for i, (w, row) in enumerate(grid.iterrows()):
+        ax.text(-.62, i+.5, f"{w:.2%}", ha="center", va="center", family=bold)
+        for j, price in enumerate(row):
+            ax.text(j+.5, i+.5, f"${price:.2f}", ha="center", va="center",
+                    family=bold if i == 2 else regular)
+    ax.add_patch(Ellipse((2.5, 2.5), .88, .83, ec="#a83737", lw=1.25, fill=False))
+    save(ax, "growth-sensitivity", "wacc-growth", "sensitivity_wacc_terminal_growth")
+
+
+def main(root=ROOT):
+    """Run the offline valuation and write tables and figures under the supplied project root."""
+    h = history(root / "data/msft_historical_financials.csv")
+    f, v, cases, grid = analyze(h, Inputs())
+    out = root / "outputs"
+    out.mkdir(exist_ok=True)
+    f.to_csv(out / "forecast_model.csv", float_format="%.9f")
+    pd.DataFrame([v]).to_csv(out / "valuation_summary.csv", index=False, float_format="%.9f")
+    cases.to_csv(out / "scenario_analysis.csv", float_format="%.9f")
+    grid.rename(columns=lambda x: f"{x:.2%}").to_csv(
+        out / "sensitivity_wacc_terminal_growth.csv", float_format="%.9f")
+    charts(root, h, f, v, cases, grid)
+    print("Microsoft | June 30, 2026 | USD per diluted share")
+    print(cases.per_share.round(2).to_string())
+    print(f"Close: ${v['reference_close']:.2f} | Difference: {v['difference_vs_close']:+.1%}")
+    print(f"Discount rate: {v['wacc']:.2%} | Long-run growth: {v['terminal_growth']:.1%}")
+    print(f"Cash flows after FY2036 account for {v['terminal_share']:.1%} of operating value.")
+    shift = v["implied_cloud_growth_shift"]
+    if shift is not None:
+        print(f"Cloud growth change to match close: {100*shift:+.2f} points, fading after FY2031.")
+    print(f"Tables: {out}\nFigures: {root / 'charts'}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except (ValueError, OSError) as error:
-        raise SystemExit(f"DCF run failed. {error}") from None
+    main()
